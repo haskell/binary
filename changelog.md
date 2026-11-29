@@ -11,6 +11,35 @@ TODO: fix since annotations
 - Add `Binary (Proxy a)` instance
 - Add binary instance for `GHC.Generics.Generically`. `Binary T` can
   be derived via `Generically T` for a suitable generic type `T`.
+- Correctness and safety fixes:
+  - Fail cleanly on invalid tags in `Maybe`, `Either`, `Ordering`, `Integer`,
+    `Natural`, and `Generic` decoders instead of silently accepting or throwing.
+  - Validate negative lengths in `getMany`, `getByteString`, `getShortByteString`,
+    `getLazyByteString`, `IntSet`, `IntMap`, and `tryReadN`.
+  - Validate strictly ascending keys when decoding `IntSet` and `IntMap`.
+  - Reject invalid sign bytes in big `Integer` decoding before reading the
+    magnitude payload.
+  - Fix `Generic` sum encoding/decoding for types with 256 constructors,
+    unbalanced sum trees, and uninhabited (`V1`) types.
+  - Fix `runGetState` returned offset calculation.
+  - MicroHs compatibility and `-DBINARY_PORTABLE` build option to exercise
+    the portable Haskell code paths on GHC.
+- Performance improvements (wire-format preserving):
+  - Introduce unboxed buffer representation (`Data.Binary.Get.Internal.Buf`)
+    with unaligned reads and `tryReadN` fast paths for primitives, `Float`,
+    `Double`, `Integer`, `Natural`, `isolate`, `many`, `lookAheadM`, and
+    `getLazyByteString*`.
+  - Use `Data.ByteString.Builder.Prim` for primitive list encoding (`putList`)
+    and `IntSet`, and direct `ghc-bignum` limb encoding/decoding for large
+    `Integer` and `Natural` values.
+  - Optimize portable `Float`/`Double` and big `Integer`/`Natural` `roll`/`unroll`
+    implementations.
+- Packaging and testing:
+  - Move test suites and benchmarks into `binary-tests/binary-tests.cabal`
+    (with `cabal.project`) so `binary.cabal` stays library-only and avoids
+    dependency cycles with GHC's boot `binary` package (#195).
+  - Add wire-format golden tests (`tests/WireFormatGolden.hs`) and expanded
+    `tasty-bench` suites.
 
 binary-0.8.9.2
 --------------
