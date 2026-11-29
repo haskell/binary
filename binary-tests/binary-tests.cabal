@@ -54,6 +54,7 @@ test-suite qc
     Action
     Arbitrary
     GenericLargeSum
+    WireFormatGolden
   build-depends:
     base >= 4.9 && < 5,
     base-orphans >=0.8.1 && <0.9,

@@ -58,6 +58,7 @@ import qualified Action                               (tests)
 import           Arbitrary                            ()
 import           GenericLargeSum                      (prop_Generic_Word16_and_Word32_sums,
                                                        prop_Generic_unbalanced_sums)
+import           WireFormatGolden                     (wireFormatGoldenFailures)
 import           Data.Binary
 import qualified Data.Binary.Builder                  as Builder
 import           Data.Binary.Get
@@ -1534,6 +1535,7 @@ tests =
             , testProperty "Put infinite streaming" (p prop_put_infinite_streaming)
             , testProperty "tryReadN negative n falls back to slow" (p prop_tryReadN_negative)
             , testProperty "big Integer invalid sign fails before reading payload" (p prop_big_integer_invalid_sign_fails_fast)
+            , testProperty "wire format golden vectors" (wireFormatGoldenFailures === [])
             ]
 
         , testGroup "Invariants" $ map (uncurry testProperty)
