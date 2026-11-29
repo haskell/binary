@@ -35,6 +35,15 @@
 -- the encoding and decoding primitives directly, see the modules
 -- "Data.Binary.Get" and "Data.Binary.Put".
 --
+-- === Untrusted input
+--
+-- When decoding untrusted input, bound the amount of input consumed (for
+-- example with 'Data.Binary.Get.isolate') and validate length prefixes before
+-- allocating large structures. In particular, the 'Binary' instances for
+-- @Data.Set.Set@ and @Data.Map.Map@ decode via @fromDistinctAscList@ without
+-- an 'Ord' constraint and therefore do not verify that decoded keys are
+-- strictly ascending; untrusted input can violate their internal invariants.
+--
 -----------------------------------------------------------------------------
 
 module Data.Binary (

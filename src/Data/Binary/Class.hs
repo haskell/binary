@@ -902,12 +902,20 @@ instance Binary BS.ShortByteString where
 ------------------------------------------------------------------------
 -- Maps and Sets
 
+-- | __Note:__ 'get' reconstructs the set with 'Set.fromDistinctAscList'
+-- without an 'Ord' constraint, so it assumes decoded elements are strictly
+-- ascending. Do not decode @Set@ directly from untrusted input without
+-- validating element order (e.g. decoding a list and using 'Set.fromList').
 instance (Binary a) => Binary (Set.Set a) where
     {-# INLINABLE put #-}
     put s = put (Set.size s) <> putBuilder (Set.foldr (\x acc -> let b = execPut (put x) in b `seq` (b <> acc)) mempty s)
     {-# INLINABLE get #-}
     get   = get >>= \xs -> return $! Set.fromDistinctAscList xs
 
+-- | __Note:__ 'get' reconstructs the map with 'Map.fromDistinctAscList'
+-- without an 'Ord' constraint, so it assumes decoded keys are strictly
+-- ascending. Do not decode @Map@ directly from untrusted input without
+-- validating key order (e.g. decoding a list and using 'Map.fromList').
 instance (Binary k, Binary e) => Binary (Map.Map k e) where
     {-# INLINABLE put #-}
     put m = put (Map.size m) <> putBuilder (Map.foldrWithKey (\k v acc -> let bk = execPut (put k); bv = execPut (put v) in bk `seq` bv `seq` (bk <> (bv <> acc))) mempty m)

@@ -91,6 +91,19 @@ data Foo = Foo
 Which means the same as an empty class declaration: ``instance
 Binary Foo``.
 
+## Security and untrusted input ##
+
+When decoding untrusted input:
+
+* Bound the number of bytes a decoder may consume (for example with
+  ``Data.Binary.Get.isolate``) and validate length prefixes before allocating
+  large structures.
+* Note that ``Binary (Set a)`` and ``Binary (Map k v)`` decode using
+  ``fromDistinctAscList`` without an ``Ord`` constraint, so malformed input
+  can violate their internal BST invariants. For untrusted input, decode a
+  list and construct the ``Set`` or ``Map`` with ``fromList`` instead (or use
+  ``IntSet`` / ``IntMap``, which validate strictly ascending keys).
+
 ## Contributors ##
 
 * Lennart Kolmodin
