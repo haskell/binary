@@ -55,6 +55,56 @@ jobs:
           cabal build all --enable-tests --ghc-options=-DBINARY_PORTABLE
           cabal test all --enable-tests --ghc-options=-DBINARY_PORTABLE
 
+  package-check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Verify binary.cabal and binary-tests.cabal library stanzas match
+        run: |
+          python3 - <<'EOF'
+          import difflib, sys
+
+          def extract_library(path):
+              lines = open(path).read().splitlines()
+              out = []
+              in_lib = False
+              for line in lines:
+                  if line == "library":
+                      in_lib = True
+                      out.append(line)
+                  elif in_lib:
+                      if line and not line[0].isspace():
+                          break
+                      out.append(line.replace("../src", "src").replace("../cbits", "cbits"))
+              while out and not out[-1].strip():
+                  out.pop()
+              return "\n".join(out)
+
+          a = extract_library("binary.cabal")
+          b = extract_library("binary-tests/binary-tests.cabal")
+          if a != b:
+              print("\n".join(difflib.unified_diff(
+                  a.splitlines(), b.splitlines(),
+                  fromfile="binary.cabal",
+                  tofile="binary-tests/binary-tests.cabal",
+                  lineterm="")))
+              sys.exit(1)
+          print(f"library stanzas match ({len(a.splitlines())} lines)")
+          EOF
+      - uses: haskell-actions/setup@v2
+        id: setup-haskell
+        with:
+          ghc-version: '9.10.3'
+      - name: Check standalone binary.cabal and sdist tarball
+        run: |
+          rm cabal.project
+          cabal check
+          cabal sdist -o dist-sdist
+          mkdir -p dist-sdist/unpacked
+          tar -xzf dist-sdist/binary-*.tar.gz -C dist-sdist/unpacked --strip-components=1
+          cd dist-sdist/unpacked
+          cabal build
+
   ghc-i386:
     runs-on: ubuntu-24.04
     container:
