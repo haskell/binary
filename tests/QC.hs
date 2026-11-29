@@ -1,14 +1,6 @@
 {-# LANGUAGE CPP, DeriveGeneric, ScopedTypeVariables, DataKinds, TypeOperators, TypeSynonymInstances, MagicHash, UnboxedTuples #-}
 module Main ( main ) where
 
-#if MIN_VERSION_base(4,8,0)
-#define HAS_NATURAL
-#endif
-
-#if MIN_VERSION_base(4,7,0)
-#define HAS_FIXED_CONSTRUCTOR
-#endif
-
 import           Control.Applicative
 import           Control.Exception                    as C (SomeException,
                                                             catch, evaluate)
@@ -46,9 +38,7 @@ import           System.Mem                           (performGC)
 
 import           Data.Orphans ()
 
-#ifdef HAS_NATURAL
 import           Numeric.Natural
-#endif
 
 import           GHC.Exts (Array#, Word#
 #if MIN_VERSION_base(4,10,0)
@@ -526,14 +516,12 @@ prop_integer_invalid_sign s =
       Left _  -> True
       Right _ -> False
 
-#ifdef HAS_NATURAL
 prop_natural_invalid_tag :: Word8 -> Property
 prop_natural_invalid_tag w =
   w > 1 ==>
     case decodeOrFail (encode (w, ([] :: [Word8]))) :: Either (L.ByteString, ByteOffset, String) (L.ByteString, ByteOffset, Natural) of
       Left _  -> True
       Right _ -> False
-#endif
 
 
 prop_bytesRead :: L.ByteString -> Property
@@ -784,7 +772,6 @@ genIntegerBig = do
   -- the Binary instance.
   return (x + fromIntegral (maxBound :: Word32))
 
-#ifdef HAS_NATURAL
 genNatural :: Gen Natural
 genNatural = do
   b <- arbitrary
@@ -800,7 +787,6 @@ genNaturalBig = do
   -- (maxBound :: Word64), so let's make them bigger to better test
   -- the Binary instance.
   return (x + fromIntegral (maxBound :: Word64))
-#endif
 
 ------------------------------------------------------------------------
 
@@ -809,7 +795,6 @@ genFingerprint = liftM2 Fingerprint arbitrary arbitrary
 
 ------------------------------------------------------------------------
 
-#ifdef HAS_FIXED_CONSTRUCTOR
 
 fixedPut :: forall a. Fixed.HasResolution a => Fixed.Fixed a -> Put
 fixedPut x = put (truncate (x * fromInteger (Fixed.resolution (undefined :: Maybe a))) :: Integer)
@@ -829,7 +814,6 @@ prop_fixed_constr_resolution x = runGet fixedGet (runPut (put x)) == x
 prop_fixed_resolution_constr :: Fixed.Fixed Fixed.E3 -> Bool
 prop_fixed_resolution_constr x = runGet get (runPut (fixedPut x)) == x
 
-#endif
 
 ------------------------------------------------------------------------
 
@@ -1021,7 +1005,6 @@ prop_big_integer_wire_format ws neg =
         refEnc = runPut (putWord8 1 <> put (fromIntegral (signum n) :: Word8) <> put (refUnroll (abs n)))
     in encode n == refEnc && decode (encode n) == n
 
-#ifdef HAS_NATURAL
 prop_big_natural_wire_format :: [Word8] -> Bool
 prop_big_natural_wire_format ws =
     let mag = foldr (\b acc -> acc * 256 + fromIntegral b) (0 :: Natural) ws
@@ -1030,7 +1013,6 @@ prop_big_natural_wire_format ws =
         refUnroll i = (fromIntegral (i `mod` 256) :: Word8) : refUnroll (i `div` 256)
         refEnc = runPut (putWord8 1 <> put (refUnroll n))
     in encode n == refEnc && decode (encode n) == n
-#endif
 
 prop_tryReadN_negative :: Int -> Property
 prop_tryReadN_negative n =
@@ -1376,9 +1358,7 @@ tests =
             , testProperty "Either invalid tag"   (p prop_either_invalid_tag)
             , testProperty "Integer invalid tag"  (p prop_integer_invalid_tag)
             , testProperty "Integer invalid sign" (p prop_integer_invalid_sign)
-#ifdef HAS_NATURAL
             , testProperty "Natural invalid tag"  (p prop_natural_invalid_tag)
-#endif
             , testProperty "Ratio zero denominator" (p prop_ratio_zero_denom)
             , testProperty "IntSet invalid key order" (p prop_intset_invalid_order)
             , testProperty "IntSet negative length" (p prop_intset_negative_length)
@@ -1387,9 +1367,7 @@ tests =
             , testProperty "Float wire format matches decodeFloat" (p prop_float_wire_format)
             , testProperty "Double wire format matches decodeFloat" (p prop_double_wire_format)
             , testProperty "Big Integer wire format and roundtrip" (p prop_big_integer_wire_format)
-#ifdef HAS_NATURAL
             , testProperty "Big Natural wire format and roundtrip" (p prop_big_natural_wire_format)
-#endif
             , -- Arbitrary test input
               let testInput :: [Int] ; testInput = [0 .. 10]
               in testProperty "look-ahead independent of chunking" (p (prop_lookAheadIndepOfChunking testInput))
@@ -1481,11 +1459,9 @@ tests =
             , testWithGen "Integer big"   genIntegerBig
 
             , test' "Fixed"       (test :: T (Fixed.Fixed Fixed.E3) ) test
-#ifdef HAS_NATURAL
             , testWithGen "Natural mixed" genNatural
             , testWithGen "Natural small" genNaturalSmall
             , testWithGen "Natural big"   genNaturalBig
-#endif
             , testWithGen "GHC.Fingerprint" genFingerprint
 
             , test' "Float"       (test :: T Float ) test
@@ -1568,13 +1544,11 @@ tests =
             , ("ShortByteString invariant",  p (prop_invariant :: B ShortByteString            ))
             , ("[ShortByteString] invariant", p (prop_invariant :: B [ShortByteString]         ))
             ]
-#ifdef HAS_FIXED_CONSTRUCTOR
         , testGroup "Fixed"
             [ testProperty "Serialisation same"       $ p prop_fixed_ser
             , testProperty "MkFixed -> HasResolution" $ p prop_fixed_constr_resolution
             , testProperty "HasResolution -> MkFixed" $ p prop_fixed_resolution_constr
             ]
-#endif
         , testTypeable
 
         , testGroup "Generic"
