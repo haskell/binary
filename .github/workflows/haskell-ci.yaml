@@ -35,6 +35,26 @@ jobs:
       - name: Haddock
         run: cabal haddock all
 
+  ghc-portable:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: haskell-actions/setup@v2
+        id: setup-haskell
+        with:
+          ghc-version: '9.10.3'
+      - name: Cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            ${{ steps.setup-haskell.outputs.cabal-store }}
+            dist-newstyle
+          key: ${{ runner.os }}-portable-9.10.3
+      - name: Build and test with -DBINARY_PORTABLE
+        run: |
+          cabal build all --enable-tests --ghc-options=-DBINARY_PORTABLE
+          cabal test all --enable-tests --ghc-options=-DBINARY_PORTABLE
+
   ghc-i386:
     runs-on: ubuntu-24.04
     container:
