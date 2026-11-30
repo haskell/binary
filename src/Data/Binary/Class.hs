@@ -691,7 +691,19 @@ instance (Binary a,Integral a) => Binary (R.Ratio a) where
     get = do
         n <- get
         d <- get
-        if d == 0 then fail "zero denominator" else pure $! (n R.% d)
+        if d == 0
+          then fail "zero denominator"
+          else if d < 0 && negate d <= 0
+            then fail "Data.Binary.get @Ratio: denominator overflow"
+            else if n < 0 && negate n <= 0
+              then if d < 0
+                     then fail "Data.Binary.get @Ratio: arithmetic overflow"
+                     else if d == 1
+                       then pure $! (n R.% d)
+                       else if even d
+                         then pure $! ((n `quot` 2) R.% (d `quot` 2))
+                         else fail "Data.Binary.get @Ratio: arithmetic overflow"
+              else pure $! (n R.% d)
 
 instance Binary a => Binary (Complex a) where
     {-# INLINE put #-}
