@@ -21,6 +21,7 @@ TODO: fix since annotations
     magnitude payload.
   - Fix `Generic` sum encoding/decoding for types with 256 constructors,
     unbalanced sum trees, and uninhabited (`V1`) types.
+  - Guard `Binary (Ratio a)` against `minBound` arithmetic overflow.
   - Fix `runGetState` returned offset calculation.
   - MicroHs compatibility and `-DBINARY_PORTABLE` build option to exercise
     the portable Haskell code paths on GHC.
@@ -34,12 +35,25 @@ TODO: fix since annotations
     `Integer` and `Natural` values.
   - Optimize portable `Float`/`Double` and big `Integer`/`Natural` `roll`/`unroll`
     implementations.
+  - Real-world impact measured against `binary-0.8.9.3` on GHC 9.10.3 (`-O2`):
+    - `Cabal-syntax` (`structuredEncode` / `structuredDecode` of
+      `Cabal-syntax.cabal`): **1.6x faster** encoding (-43% heap allocation)
+      and **2.4x faster** decoding (-49% heap allocation); `.o` size +5.2%,
+      clean compile time **+32%** across its 100+ `Generic` `Binary` instances.
+    - `FontyFruity` (`decodeFont` on a 773 KB TrueType font): **25% faster**,
+      with -2.6% compile time and -2.6% `.o` size.
+    - `JuicyPixels`: +0.1% compile time and -1.6% `.o` size.
 - Packaging and testing:
   - Move test suites and benchmarks into `binary-tests/binary-tests.cabal`
     (with `cabal.project`) so `binary.cabal` stays library-only and avoids
     dependency cycles with GHC's boot `binary` package (#195).
-  - Add wire-format golden tests (`tests/WireFormatGolden.hs`) and expanded
-    `tasty-bench` suites.
+  - Remove obsolete pre-`GHC.Generics` `tools/derive/` scripts.
+  - Add wire-format golden tests (`tests/WireFormatGolden.hs`), guard-page
+    (`PROT_NONE`) out-of-bounds tests (`tests/GuardPage.hs`), adversarial
+    totality/chunking fuzz tests (`tests/Fuzz.hs`), a coverage-guided
+    `libFuzzer` (`-fhpc` `ExtraCounters`) harness (`fuzz/`), weekly Debug
+    RTS + UBSan + `libFuzzer` CI (`.github/workflows/hardening.yaml`), and
+    expanded `tasty-bench` suites.
 
 binary-0.8.9.2
 --------------

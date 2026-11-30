@@ -21,26 +21,59 @@ available from [Hackage](https://hackage.haskell.org/package/binary).
 
 ## Building and testing binary ##
 
-``binary`` comes with both a test suite and a set of benchmarks in the
-``binary-tests`` package (configured in ``cabal.project`` so test and
-benchmark dependencies do not collide with GHC's boot ``binary`` package).
+``binary`` comes with test suites and benchmarks in the ``binary-tests``
+package (configured in ``cabal.project`` so test and benchmark dependencies
+do not collide with GHC's boot ``binary`` package). Note that ``binary.cabal``
+is library-only and its ``library`` stanza is mirrored in
+``binary-tests/binary-tests.cabal``; changes to modules, dependencies, C
+sources, or ``ghc-options`` must be kept in sync between both files (verified
+by CI).
 
     $ git clone https://github.com/haskell/binary.git
     $ cd binary
     $ cabal update
     $ cabal build all
 
-Run the test suite:
+Run all test suites (QuickCheck + wire-format golden vectors, file I/O,
+``PROT_NONE`` guard-page out-of-bounds tests, and adversarial fuzzing):
 
     $ cabal test all --enable-tests
 
-Run a benchmark (for example ``put`` or ``get``):
+Test the portable Haskell code paths (used by non-GHC compilers such as
+MicroHs) on GHC with ``-DBINARY_PORTABLE``:
+
+    $ cabal test all --enable-tests --ghc-options=-DBINARY_PORTABLE
+
+Run extended adversarial fuzzing (configurable cases and seed):
+
+    $ BINARY_FUZZ_CASES=50000 cabal test binary-tests:test:fuzz --enable-tests
+
+On Linux with ``clang``, build and run the coverage-guided ``libFuzzer``
+harness (using GHC ``-fhpc`` branch counters + UBSan + Debug RTS):
+
+    $ ./fuzz/build.sh
+    $ mkdir -p fuzz-corpus
+    $ ./fuzz-binary fuzz-corpus -max_total_time=60 -max_len=256
+
+Run a benchmark suite (``get``, ``put``, ``wasm``, ``pcap``, ``bencode``,
+``generics-bench``, ``throughput``, ``cache``) or filter by pattern:
 
     $ cabal bench binary-tests:bench:put
+    $ cabal bench binary-tests:bench:get --benchmark-options='-p "Integer"'
 
-To build the Haddock documentation:
+Compare benchmark results before and after a change using ``tasty-bench``
+CSV baselines:
+
+    $ cabal bench binary-tests:bench:get --benchmark-options='--csv baseline.csv'
+    $ cabal bench binary-tests:bench:get --benchmark-options='--baseline baseline.csv'
+
+Build the Haddock documentation:
 
     $ cabal haddock all
+
+The serialized wire format for ``Binary`` instances is stable and portable
+across endianness, word size, and compiler versions; exact byte vectors for
+core instances are locked down in ``tests/WireFormatGolden.hs``.
 
 ## Using binary ##
 
