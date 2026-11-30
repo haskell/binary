@@ -1,0 +1,78 @@
+name: Weekly Hardening
+
+on:
+  schedule:
+    - cron: '0 4 * * 0' # Every Sunday at 04:00 UTC
+  workflow_dispatch:
+    inputs:
+      fuzz_cases:
+        description: 'Number of fuzz cases per target (BINARY_FUZZ_CASES)'
+        required: false
+        default: '20000'
+
+jobs:
+  debug-rts-ubsan:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        mode:
+          - name: default
+            extra_ghc_options: ''
+          - name: portable
+            extra_ghc_options: '-DBINARY_PORTABLE'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: haskell-actions/setup@v2
+        id: setup-haskell
+        with:
+          ghc-version: '9.10.3'
+      - name: Cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            ${{ steps.setup-haskell.outputs.cabal-store }}
+          key: ${{ runner.os }}-hardening-9.10.3-${{ matrix.mode.name }}
+      - name: Run full test suite under Debug RTS (+RTS -DS -A64k), UBSan, and extended fuzzing
+        env:
+          BINARY_FUZZ_CASES: ${{ github.event.inputs.fuzz_cases || '20000' }}
+        run: |
+          export BINARY_FUZZ_SEED="$(date +%s)"
+          echo "Running hardening (${{ matrix.mode.name }}) with BINARY_FUZZ_CASES=$BINARY_FUZZ_CASES BINARY_FUZZ_SEED=$BINARY_FUZZ_SEED"
+          cabal test all --enable-tests --test-show-details=direct \
+            --ghc-options="-debug -rtsopts -optc-fsanitize=undefined -optc-fno-sanitize-recover=all -optl-fsanitize=undefined ${{ matrix.mode.extra_ghc_options }}" \
+            --test-options="+RTS -DS -A64k -RTS"
+
+  libfuzzer:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: haskell-actions/setup@v2
+        id: setup-haskell
+        with:
+          ghc-version: '9.10.3'
+      - name: Restore fuzz corpus
+        uses: actions/cache@v5
+        with:
+          path: fuzz-corpus
+          key: ${{ runner.os }}-libfuzzer-corpus-${{ github.run_id }}
+          restore-keys: |
+            ${{ runner.os }}-libfuzzer-corpus-
+      - name: Build coverage-guided libFuzzer harness (-fhpc ExtraCounters + UBSan + Debug RTS)
+        run: |
+          mkdir -p fuzz-corpus fuzz-artifacts
+          chmod +x fuzz/build.sh
+          ./fuzz/build.sh
+      - name: Run libFuzzer (5 minutes)
+        run: |
+          ./fuzz-binary fuzz-corpus \
+            -artifact_prefix=fuzz-artifacts/ \
+            -max_total_time=300 \
+            -max_len=256 \
+            -print_final_stats=1
+      - name: Upload crash artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: libfuzzer-crashes
+          path: fuzz-artifacts/
