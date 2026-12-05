@@ -942,7 +942,7 @@ prop_runPutMBuilder w8 w16 w32 =
          , (res, lbs) === runPutM pm
          , lbs === runPut (putWord8 w8 >> putWord16be w16 >> putWord32le w32)
          , Builder.toLazyByteString (builder <> builder) === L.append lbs lbs
-           -- the Builder is returned without being run
+           -- an infinite PutM still streams through runPutMBuilder
          , L.take 16 (Builder.toLazyByteString (snd (runPutMBuilder infPut))) === L.replicate 16 w8
          ]
 
