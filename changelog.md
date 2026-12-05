@@ -7,6 +7,7 @@ binary-x.x.x.x
 TODO: fix since annotations
 
 - Add `Data.Binary.Get.getShortByteString`
+- Add `Data.Binary.Put.runPutMBuilder`
 - Don't reexport `Data.Word` from `Data.Binary`
 - Add `Binary (Proxy a)` instance
 - Add binary instance for `GHC.Generics.Generically`. `Binary T` can
