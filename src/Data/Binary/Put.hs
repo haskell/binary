@@ -23,6 +23,7 @@ module Data.Binary.Put (
     , PutM(..)
     , runPut
     , runPutM
+    , runPutMBuilder
     , putBuilder
     , execPut
 
@@ -193,6 +194,15 @@ runPut = toLazyByteString . sndS . unPut
 runPutM :: PutM a -> (a, L.ByteString)
 runPutM (Put (PairS f s)) = (f, toLazyByteString s)
 {-# INLINE runPutM #-}
+
+-- | Run the 'Put' monad and get its result together with the 'Builder' it
+-- constructed. Unlike 'runPutM', the 'Builder' is not executed, so it can
+-- still be combined with other 'Builder's.
+--
+-- @since x.x.x.x
+runPutMBuilder :: PutM a -> (a, Builder)
+runPutMBuilder (Put (PairS f s)) = (f, s)
+{-# INLINE runPutMBuilder #-}
 
 ------------------------------------------------------------------------
 

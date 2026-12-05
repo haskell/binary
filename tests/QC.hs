@@ -924,6 +924,28 @@ prop_putM_monad_and_flush w8 w16 w32 =
          , lbs === lbsExec
          ]
 
+prop_runPutMBuilder :: Word8 -> Word16 -> Word32 -> Property
+prop_runPutMBuilder w8 w16 w32 =
+    let pm :: PutM (Word8, Word16)
+        pm = do
+          putWord8 w8
+          flush
+          putWord16be w16
+          putWord32le w32
+          return (w8, w16)
+        (res, builder) = runPutMBuilder pm
+        lbs            = Builder.toLazyByteString builder
+        infPut :: Put
+        infPut         = putWord8 w8 >> infPut
+    in conjoin
+         [ res === (w8, w16)
+         , (res, lbs) === runPutM pm
+         , lbs === runPut (putWord8 w8 >> putWord16be w16 >> putWord32le w32)
+         , Builder.toLazyByteString (builder <> builder) === L.append lbs lbs
+           -- an infinite PutM still streams through runPutMBuilder
+         , L.take 16 (Builder.toLazyByteString (snd (runPutMBuilder infPut))) === L.replicate 16 w8
+         ]
+
 prop_put_infinite_streaming :: Word8 -> Property
 prop_put_infinite_streaming w =
     forAll (choose (0, 64)) $ \n ->
@@ -1532,6 +1554,7 @@ tests =
 
         , testGroup "Put"
             [ testProperty "PutM Functor/Applicative/Monad/flush/execPut" (p prop_putM_monad_and_flush)
+            , testProperty "runPutMBuilder" (p prop_runPutMBuilder)
             , testProperty "Put infinite streaming" (p prop_put_infinite_streaming)
             , testProperty "tryReadN negative n falls back to slow" (p prop_tryReadN_negative)
             , testProperty "big Integer invalid sign fails before reading payload" (p prop_big_integer_invalid_sign_fails_fast)
