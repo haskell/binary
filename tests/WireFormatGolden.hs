@@ -21,6 +21,9 @@ import qualified Data.Map              as Map
 import           Data.Ratio            ((%))
 import qualified Data.Sequence         as Seq
 import qualified Data.Set              as Set
+#if MIN_VERSION_base(4,16,0)
+import           Data.Tuple            (Solo(..))
+#endif
 import           Data.Word
 import           GHC.Fingerprint       (Fingerprint(..))
 import           GHC.Generics          (Generic)
@@ -173,6 +176,11 @@ wireFormatGoldenFailures =
       , check "Maybe Just 7"  (Just 7  :: Maybe Word8) [0x01, 0x07]
       , check "Either Left"   (Left 7       :: Either Word8 Word16) [0x00, 0x07]
       , check "Either Right"  (Right 0x0102 :: Either Word8 Word16) [0x01, 0x01, 0x02]
+#if MIN_VERSION_base(4,18,0)
+      , check "Solo Word16"   (MkSolo 0x0102 :: Solo Word16) [0x01, 0x02]
+#elif MIN_VERSION_base(4,16,0)
+      , check "Solo Word16"   (Solo 0x0102 :: Solo Word16) [0x01, 0x02]
+#endif
       , check "Ratio Int"     (3 % 4 :: Rational)
           ([0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x04])
       , check "Fixed E2"      (1.23 :: Fixed.Fixed Fixed.E2)
