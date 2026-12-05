@@ -30,6 +30,7 @@
 
 #if MIN_VERSION_base(4,16,0)
 #define HAS_TYPELITS_CHAR
+#define HAS_SOLO
 #endif
 
 #if MIN_VERSION_base(4,17,0)
@@ -71,6 +72,9 @@ import Data.Bits
 import Data.Int
 import Data.Complex (Complex(..))
 import Data.Proxy (Proxy(..))
+#ifdef HAS_SOLO
+import Data.Tuple (Solo(..))
+#endif
 import Data.Void
 
 import Data.Binary.Put
@@ -772,6 +776,24 @@ getChr i = pure $! chr i
 
 ------------------------------------------------------------------------
 -- Instances for the first few tuples
+
+#ifdef HAS_SOLO
+-- | Encoded the same way as the wrapped value.
+--
+-- @since x.x.x.x
+instance Binary a => Binary (Solo a) where
+#if MIN_VERSION_base(4,18,0)
+    {-# INLINE put #-}
+    put (MkSolo a) = put a
+    {-# INLINE get #-}
+    get            = MkSolo <$> get
+#else
+    {-# INLINE put #-}
+    put (Solo a)   = put a
+    {-# INLINE get #-}
+    get            = Solo <$> get
+#endif
+#endif
 
 instance (Binary a, Binary b) => Binary (a,b) where
     {-# INLINE put #-}
