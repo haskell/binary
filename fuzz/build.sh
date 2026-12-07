@@ -50,6 +50,11 @@ if [ "${STANDALONE:-0}" = "1" ]; then
 else
   LINK_SAN="-optl-fsanitize=fuzzer,undefined"
 fi
+if [ "$(uname -s)" = "Linux" ]; then
+  # Ubuntu's clang defaults to PIE linking, while GHC's static .o/.a objects
+  # use non-PIE R_X86_64_32S relocations.
+  LINK_SAN="$LINK_SAN -optl-no-pie"
+fi
 
 "$CC" $CFLAGS -c "$ROOT/cbits/unaligned_read.c" -o "$BUILD_DIR/obj/unaligned_read.o"
 "$CC" $CFLAGS -c "$ROOT/tests/guard_page.c"     -o "$BUILD_DIR/obj/guard_page.o"
