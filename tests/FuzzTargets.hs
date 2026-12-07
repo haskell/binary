@@ -34,7 +34,9 @@ import           Data.Ratio                    (Ratio, (%))
 import qualified Data.Semigroup                as Semigroup
 import qualified Data.Sequence                 as Seq
 import qualified Data.Tree                     as Tree
+#if MIN_VERSION_base(4,10,0)
 import           Data.Typeable                 (TypeRep, typeOf)
+#endif
 import           Data.Version                  (Version(..))
 import           Data.Word
 import           GHC.Fingerprint               (Fingerprint(..))
@@ -138,17 +140,27 @@ newtype NUArray = NUArray (UArray Int Word8)
 instance NFData NUArray where
   rnf (NUArray a) = rnf (bounds a) `seq` rnf (elems a)
 
+#if MIN_VERSION_base(4,10,0)
 newtype NTypeRep = NTypeRep TypeRep
   deriving (Eq, Show)
 
 instance NFData NTypeRep where
   rnf (NTypeRep tr) = rnf (show tr)
+#endif
 
 newtype NVersion = NVersion Version
   deriving (Eq, Show)
 
 instance NFData NVersion where
   rnf (NVersion (Version b t)) = rnf b `seq` rnf t
+
+-- Compatibility NFData wrapper for Data.Semigroup newtypes (missing in deepseq < 1.4.3 / GHC 8.0).
+newtype NWrappers = NWrappers (Monoid.Sum Int, Semigroup.Min Word8, Monoid.All, Semigroup.Arg Word16 Word8, (Int8, Int16))
+  deriving (Eq, Show)
+
+instance NFData NWrappers where
+  rnf (NWrappers (Monoid.Sum a, Semigroup.Min b, Monoid.All c, Semigroup.Arg d e, fg)) =
+    rnf a `seq` rnf b `seq` rnf c `seq` rnf d `seq` rnf e `seq` rnf fg
 
 ------------------------------------------------------------------------
 -- Existential fuzz target & outcome helpers
@@ -229,15 +241,18 @@ allFuzzTargets =
   , FuzzTarget "UArray Int Word8"
       (EqVal . NUArray <$> (get :: Get (UArray Int Word8)))
       [L.toStrict (encode (listArray (0, 2) [1, 2, 3] :: UArray Int Word8))]
+#if MIN_VERSION_base(4,10,0)
   , FuzzTarget "TypeRep"
       (EqVal . NTypeRep <$> (get :: Get TypeRep))
       [L.toStrict (encode (typeOf (Just (1 :: Int)))), L.toStrict (encode (typeOf [()]))]
+#endif
   , FuzzTarget "Version"
       (EqVal . NVersion <$> (get :: Get Version))
       [L.toStrict (encode (Version [0, 8, 9, 2] ["beta"]))]
-  , binTarget "Tuple5 & Wrappers"
-      [(Monoid.Sum (1 :: Int), Semigroup.Min (2 :: Word8), Monoid.All True,
-        Semigroup.Arg (3 :: Word16) (4 :: Word8), (5 :: Int8, 6 :: Int16))]
+  , FuzzTarget "Tuple5 & Wrappers"
+      (EqVal . NWrappers <$> get)
+      [L.toStrict (encode (Monoid.Sum (1 :: Int), Semigroup.Min (2 :: Word8), Monoid.All True,
+                           Semigroup.Arg (3 :: Word16) (4 :: Word8), (5 :: Int8, 6 :: Int16)))]
 
   -- GHC.Generics ADTs (V1 uninhabited, single-ctor, sum + recursive)
   , binTarget "Generic FuzzVoid (V1)" ([] :: [FuzzVoid])

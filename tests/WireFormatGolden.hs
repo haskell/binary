@@ -103,7 +103,7 @@ wireFormatGoldenFailures =
           [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08]
 
       , check "Int8 -1"   (-1 :: Int8)   [0xff]
-      , check "Int8 -128" (-128 :: Int8) [0x80]
+      , check "Int8 -128" (minBound :: Int8) [0x80]
       , check "Int16 -1"  (-1 :: Int16)  [0xff, 0xff]
       , check "Int16 0x1234" (0x1234 :: Int16) [0x12, 0x34]
       , check "Int32 -1"  (-1 :: Int32)  [0xff, 0xff, 0xff, 0xff]
