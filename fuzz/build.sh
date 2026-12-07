@@ -54,6 +54,10 @@ if [ "$(uname -s)" = "Linux" ]; then
   # Ubuntu's clang defaults to PIE linking, while GHC's static .o/.a objects
   # use non-PIE R_X86_64_32S relocations.
   LINK_SAN="$LINK_SAN -optl-no-pie"
+elif [ "$(uname -s)" = "Darwin" ] && [ "${STANDALONE:-0}" != "1" ]; then
+  # GHC passes -dead_strip on macOS, which drops the weak-referenced
+  # LLVMFuzzerInitialize callback unless explicitly kept.
+  LINK_SAN="$LINK_SAN -optl-Wl,-u,_LLVMFuzzerInitialize"
 fi
 
 "$CC" $CFLAGS -c "$ROOT/cbits/unaligned_read.c" -o "$BUILD_DIR/obj/unaligned_read.o"

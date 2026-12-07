@@ -48,10 +48,12 @@ Run extended adversarial fuzzing (configurable cases and seed):
 
     $ BINARY_FUZZ_CASES=50000 cabal test binary-tests:test:fuzz --enable-tests
 
-On Linux with ``clang``, build and run the coverage-guided ``libFuzzer``
-harness (using GHC ``-fhpc`` branch counters + UBSan + Debug RTS):
+Build and run the coverage-guided ``libFuzzer`` harness (using GHC ``-fhpc``
+branch counters + UBSan + Debug RTS + ``PROT_NONE`` guard pages; see
+[``fuzz/README.md``](fuzz/README.md) for Linux, macOS, and crash-reproduction
+details):
 
-    $ ./fuzz/build.sh
+    $ ./fuzz/build.sh                        # Linux (or macOS with CC=/path/to/llvm-clang)
     $ mkdir -p fuzz-corpus
     $ ./fuzz-binary fuzz-corpus -max_total_time=60 -max_len=256
 

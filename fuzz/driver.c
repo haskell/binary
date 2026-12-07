@@ -1,13 +1,15 @@
 /*
- * libFuzzer C driver with GHC -fhpc (Haskell Program Coverage) ExtraCounters.
+ * libFuzzer C driver with GHC -fhpc (Haskell Program Coverage) feedback.
  *
- * Bridges GHC's runtime HPC tick arrays (hs_hpc_rootModule()) into libFuzzer's
- * __libfuzzer_extra_counters section so libFuzzer receives true branch-level
- * coverage feedback over all Data.Binary.* modules without requiring LLVM.
+ * Bridges GHC's runtime HPC tick arrays (hs_hpc_rootModule()) into libFuzzer
+ * so libFuzzer receives true branch-level coverage feedback over all
+ * Data.Binary.* modules without requiring an LLVM GHC backend:
+ *   - Linux:  ELF section "__libfuzzer_extra_counters"
+ *   - macOS:  __sanitizer_cov_8bit_counters_init + __sanitizer_cov_pcs_init
  *
- * Build with fuzz/build.sh (Linux / clang -fsanitize=fuzzer,undefined).
+ * Build with fuzz/build.sh (Linux or macOS with LLVM/Nix clang).
  * Compile with -DFUZZ_STANDALONE_MAIN to run a quick smoke test without
- * libFuzzer (e.g. on macOS).
+ * libFuzzer.
  */
 
 #include <stdint.h>
@@ -41,6 +43,14 @@ static size_t   g_page_size = 0;
 __attribute__((section("__libfuzzer_extra_counters"), used))
 #endif
 uint8_t extra_counters[EXTRA_COUNTERS_SIZE];
+
+#if defined(__APPLE__) && !defined(FUZZ_STANDALONE_MAIN)
+/* libFuzzer on macOS stubs out ExtraCounters, so register extra_counters[]
+ * via the cross-platform SanitizerCoverage 8-bit inline counters API instead. */
+static uintptr_t extra_counters_pcs[EXTRA_COUNTERS_SIZE * 2];
+extern void __sanitizer_cov_8bit_counters_init(uint8_t *start, uint8_t *stop);
+extern void __sanitizer_cov_pcs_init(const uintptr_t *pcs_beg, const uintptr_t *pcs_end);
+#endif
 
 static int is_binary_module(const char *name) {
     return name != NULL && strncmp(name, "Data.Binary", 11) == 0;
@@ -102,6 +112,17 @@ int LLVMFuzzerInitialize(int *argc, char ***argv) {
         fprintf(stderr, "fuzz/driver.c: WARNING: total_ticks (%zu) > EXTRA_COUNTERS_SIZE (%d)\n",
                 total_ticks, EXTRA_COUNTERS_SIZE);
     }
+#if defined(__APPLE__) && !defined(FUZZ_STANDALONE_MAIN)
+    size_t n_counters = total_ticks < EXTRA_COUNTERS_SIZE ? total_ticks : EXTRA_COUNTERS_SIZE;
+    if (n_counters > 0) {
+        for (size_t i = 0; i < n_counters; i++) {
+            extra_counters_pcs[2 * i]     = (uintptr_t)&extra_counters[i];
+            extra_counters_pcs[2 * i + 1] = 0;
+        }
+        __sanitizer_cov_8bit_counters_init(extra_counters, extra_counters + n_counters);
+        __sanitizer_cov_pcs_init(extra_counters_pcs, extra_counters_pcs + n_counters * 2);
+    }
+#endif
     return 0;
 }
 

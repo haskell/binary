@@ -18,6 +18,7 @@ import           Data.Int                 (Int64)
 import           Data.Word                (Word8)
 import           Foreign                  (Ptr)
 import           Foreign.ForeignPtr       (newForeignPtr_)
+import           System.IO                (hFlush, hPutStrLn, stderr)
 
 import           Data.Binary.Get
 import           FuzzTargets
@@ -27,6 +28,12 @@ foreign import ccall unsafe "stdlib.h abort"
 
 foreign export ccall hs_fuzz_binary :: Word8 -> Word8 -> Ptr Word8 -> Int -> Int -> IO ()
 
+abortWith :: String -> IO ()
+abortWith msg = do
+  hPutStrLn stderr ("fuzz/FuzzHarness.hs: " ++ msg)
+  hFlush stderr
+  c_abort
+
 hs_fuzz_binary :: Word8 -> Word8 -> Ptr Word8 -> Int -> Int -> IO ()
 hs_fuzz_binary selByte chunkByte rwPage off len = do
   fptr <- newForeignPtr_ rwPage
@@ -35,15 +42,20 @@ hs_fuzz_binary selByte chunkByte rwPage off len = do
       chunkSz  = fromIntegral (chunkByte `mod` 16) + 1
       idx      = fromIntegral selByte `mod` length allFuzzTargets
   case allFuzzTargets !! idx of
-    FuzzTarget _ (dec :: Get a) _ -> do
-      let evalLBS lbs = do
+    FuzzTarget name (dec :: Get a) _ -> do
+      let ctx = "target=" ++ name ++ " len=" ++ show len ++ " chunkSz=" ++ show chunkSz
+          evalLBS mode lbs = do
             eres <- try (evaluate (let res = runGetOrFail dec lbs in rnf res `seq` res))
                       :: IO (Either SomeException (Either (L.ByteString, ByteOffset, String) (L.ByteString, ByteOffset, a)))
             case eres of
-              Left _    -> c_abort >> return (Left (L.empty, 0, "aborted"))
+              Left e    -> do
+                abortWith (ctx ++ " (" ++ mode ++ "): uncaught exception: " ++ show e)
+                return (Left (L.empty, 0, "aborted"))
               Right res -> do
-                when (not (checkAccounting totalLen res)) c_abort
+                when (not (checkAccounting totalLen res)) $
+                  abortWith (ctx ++ " (" ++ mode ++ "): byte accounting mismatch")
                 return res
-      r1 <- evalLBS (L.fromStrict payload)
-      r2 <- evalLBS (L.fromChunks (splitChunks chunkSz payload))
-      when (not (sameOutcome r1 r2)) c_abort
+      r1 <- evalLBS "single-chunk" (L.fromStrict payload)
+      r2 <- evalLBS "multi-chunk"  (L.fromChunks (splitChunks chunkSz payload))
+      when (not (sameOutcome r1 r2)) $
+        abortWith (ctx ++ ": chunk-boundary divergence")
