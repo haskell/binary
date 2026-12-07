@@ -183,7 +183,67 @@ testTypeable = testGroup "Typeable"
     [ testProperty "TypeRep" prop_TypeRep
     , testProperty "VecCount invalid tag fails" prop_VecCount_invalid
     , testProperty "VecElem invalid tag fails" prop_VecElem_invalid
+    , testProperty "TyCon negative kind arg count fails" prop_TyCon_negativeKindArgs
+    , testProperty "TyCon KindRepVar out of bounds fails" prop_TyCon_kindRepVarOOB
+    , testProperty "TypeRep kind arg count mismatch / huge arity fails" prop_TypeRep_kindArgMismatch
+    , testProperty "TypeRep ill-kinded KindRepApp fails" prop_TypeRep_illKindedKindRepApp
     ]
+
+prop_TyCon_negativeKindArgs :: Bool
+prop_TyCon_negativeKindArgs =
+    let bs = runPut $ do
+          put ("pkg" :: String)
+          put ("Mod" :: String)
+          put ("T"   :: String)
+          put (-1    :: Int)
+          putWord8 5 >> putWord8 0 >> put ("x" :: String) -- KindRepTypeLit TypeLitSymbol "x"
+    in case decodeOrFail bs :: Either (L.ByteString, ByteOffset, String) (L.ByteString, ByteOffset, TyCon) of
+         Left _  -> True
+         Right _ -> False
+
+prop_TyCon_kindRepVarOOB :: Bool
+prop_TyCon_kindRepVarOOB =
+    let mkPayload nKindVars bndr = runPut $ do
+          put ("pkg" :: String)
+          put ("Mod" :: String)
+          put ("T"   :: String)
+          put (nKindVars :: Int)
+          putWord8 1 >> put (bndr :: Int) -- KindRepVar bndr
+        fails bs = case decodeOrFail bs :: Either (L.ByteString, ByteOffset, String) (L.ByteString, ByteOffset, TyCon) of
+          Left _  -> True
+          Right _ -> False
+    in fails (mkPayload 0 0) && fails (mkPayload 1 5) && fails (mkPayload 2 (-1))
+
+prop_TypeRep_kindArgMismatch :: Bool
+prop_TypeRep_kindArgMismatch =
+    let mkPayload nKindVars = runPut $ do
+          putWord8 1 -- SomeTypeRep Con'
+          put ("pkg" :: String)
+          put ("Mod" :: String)
+          put ("T"   :: String)
+          put (nKindVars :: Int)
+          putWord8 1 >> put (0 :: Int) -- KindRepVar 0
+          put (0 :: Int)               -- ks = []
+        fails bs = case decodeOrFail bs :: Either (L.ByteString, ByteOffset, String) (L.ByteString, ByteOffset, TypeRep) of
+          Left _  -> True
+          Right _ -> False
+    in fails (mkPayload 2) && fails (mkPayload 1000000000)
+
+prop_TypeRep_illKindedKindRepApp :: Bool
+prop_TypeRep_illKindedKindRepApp =
+    let bs = runPut $ do
+          putWord8 1 -- SomeTypeRep Con'
+          put ("pkg" :: String)
+          put ("Mod" :: String)
+          put ("T"   :: String)
+          put (0     :: Int)
+          putWord8 2                                     -- KindRepApp
+          putWord8 5 >> putWord8 0 >> put ("x" :: String) -- KindRepTypeLit TypeLitSymbol "x"
+          putWord8 5 >> putWord8 0 >> put ("y" :: String) -- KindRepTypeLit TypeLitSymbol "y"
+          put (0     :: Int)                             -- ks = []
+    in case decodeOrFail bs :: Either (L.ByteString, ByteOffset, String) (L.ByteString, ByteOffset, TypeRep) of
+         Left _  -> True
+         Right _ -> False
 
 prop_VecCount_invalid :: Word8 -> Property
 prop_VecCount_invalid w =
