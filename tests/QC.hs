@@ -29,6 +29,9 @@ import qualified Data.Semigroup                       as Semigroup
 import qualified Data.Sequence                        as Seq
 import qualified Data.Set                             as Set
 import qualified Data.Tree                            as Tree
+#if MIN_VERSION_base(4,16,0)
+import           Data.Tuple                           (Solo(..))
+#endif
 import           Data.Typeable
 import           Data.Word
 import           Foreign                              (Ptr, castPtr, free, mallocBytes, peek, peekByteOff, poke)
@@ -1468,6 +1471,11 @@ tests =
             , test' "Float"       (test :: T Float ) test
             , test' "Double"      (test :: T Double) test
 
+#if MIN_VERSION_base(4,18,0)
+            , testWithGen "Solo Int"      (MkSolo <$> (arbitrary :: Gen Int))
+#elif MIN_VERSION_base(4,16,0)
+            , testWithGen "Solo Int"      (Solo <$> (arbitrary :: Gen Int))
+#endif
             , test' "((), ())"            (test :: T ((), ())            ) test
             , test' "(Word8, Word32)"     (test :: T (Word8, Word32)     ) test
             , test' "(Int8, Int32)"       (test :: T (Int8,  Int32)      ) test

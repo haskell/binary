@@ -9,6 +9,7 @@ TODO: fix since annotations
 - Add `Data.Binary.Get.getShortByteString`
 - Don't reexport `Data.Word` from `Data.Binary`
 - Add `Binary (Proxy a)` instance
+- Add `Binary (Solo a)` instance (requires `base >= 4.16`)
 - Add binary instance for `GHC.Generics.Generically`. `Binary T` can
   be derived via `Generically T` for a suitable generic type `T`.
 - Correctness and safety fixes:
