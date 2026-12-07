@@ -1577,6 +1577,47 @@ putTypeRep (Fun arg res) = do
     putTypeRep res
 #endif
 
+-- | Validate that instantiating a 'KindRep' against @vars@ will not fail
+-- inside GHC's @Data.Typeable.Internal.instantiateKindRep@ (e.g. via
+-- @mkTrAppChecked@ raising @Ill-kinded type application@).
+validateKindRep :: [SomeTypeRep] -> KindRep -> Get SomeTypeRep
+validateKindRep vars (KindRepTyConApp tc args) = do
+    args' <- mapM (validateKindRep vars) args
+    let (kargs, targs) = splitAt (tyConKindArgs tc) args'
+    when (length kargs /= tyConKindArgs tc) $
+        fail "Data.Binary.getSomeTypeRep: KindRepTyConApp has too few kind arguments"
+    _ <- validateKindRep kargs (tyConKindRep tc)
+    foldM applyChecked (SomeTypeRep (mkTrCon tc kargs)) targs
+validateKindRep vars (KindRepVar bndr) =
+    case drop bndr vars of
+      (v:_) | bndr >= 0 -> pure v
+      _                 -> fail "Data.Binary.getSomeTypeRep: KindRepVar index out of bounds"
+validateKindRep vars (KindRepApp f a) = do
+    f' <- validateKindRep vars f
+    a' <- validateKindRep vars a
+    applyChecked f' a'
+validateKindRep vars (KindRepFun a b) = do
+    a' <- validateKindRep vars a
+    b' <- validateKindRep vars b
+    pure $ SomeTypeRep $ typeRepKind $
+        mkTrCon (mkTyCon "" "" "" 2 (KindRepFun (KindRepVar 0) (KindRepVar 1))) [a', b']
+validateKindRep _ kr@(KindRepTYPE _) =
+    pure $ SomeTypeRep $ typeRepKind $ mkTrCon (mkTyCon "" "" "" 0 kr) []
+validateKindRep _ kr@(KindRepTypeLit _ _) =
+    pure $ SomeTypeRep $ typeRepKind $ mkTrCon (mkTyCon "" "" "" 0 kr) []
+
+applyChecked :: SomeTypeRep -> SomeTypeRep -> Get SomeTypeRep
+applyChecked (SomeTypeRep f) (SomeTypeRep x) =
+    case typeRepKind f of
+      Fun arg res ->
+        case arg `eqTypeRep` typeRepKind x of
+          Just HRefl ->
+            case typeRepKind res `eqTypeRep` (typeRep :: TypeRep Type) of
+              Just HRefl -> pure $ SomeTypeRep $ mkTrApp f x
+              Nothing    -> fail "Data.Binary.getSomeTypeRep: Ill-kinded KindRep application"
+          Nothing    -> fail "Data.Binary.getSomeTypeRep: Ill-kinded KindRep application"
+      _ -> fail "Data.Binary.getSomeTypeRep: Applied non-arrow kind in KindRep"
+
 getSomeTypeRep :: Get SomeTypeRep
 getSomeTypeRep = do
     tag <- get :: Get Word8
@@ -1589,6 +1630,7 @@ getSomeTypeRep = do
                         [ "Expected: " ++ show (tyConKindArgs con)
                         , "Found:    " ++ show (length ks)
                         ]
+                _ <- validateKindRep ks (tyConKindRep con)
                 return $ SomeTypeRep $ mkTrCon con ks
         2 -> do SomeTypeRep f <- getSomeTypeRep
                 SomeTypeRep x <- getSomeTypeRep
