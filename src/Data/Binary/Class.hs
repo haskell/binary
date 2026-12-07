@@ -1490,7 +1490,34 @@ instance Binary TyCon where
         put (tyConName tc)
         put (tyConKindArgs tc)
         put (tyConKindRep tc)
-    get = mkTyCon <$> get <*> get <*> get <*> get <*> get
+    get = do
+        pkg <- get
+        modName <- get
+        name <- get
+        nKindVars <- get
+        when (nKindVars < 0) $
+            fail "Data.Binary.get @TyCon: negative kind argument count"
+        krep <- get
+        validateKindRepBounds nKindVars krep
+        pure $ mkTyCon pkg modName name nKindVars krep
+
+-- | Verify that every 'KindRepVar' in a 'KindRep' is within @[0, nKindVars)@
+-- and that every nested 'KindRepTyConApp' supplies at least the number of kind
+-- arguments expected by its 'TyCon' (remaining arguments are type arguments).
+validateKindRepBounds :: Int -> KindRep -> Get ()
+validateKindRepBounds nKindVars = go
+  where
+    go (KindRepTyConApp tc args) = do
+        when (length args < tyConKindArgs tc) $
+            fail "Data.Binary.get @TyCon: KindRepTyConApp has too few kind arguments"
+        mapM_ go args
+    go (KindRepVar bndr) =
+        when (bndr < 0 || bndr >= nKindVars) $
+            fail "Data.Binary.get @TyCon: KindRepVar index out of bounds"
+    go (KindRepApp a b) = go a >> go b
+    go (KindRepFun a b) = go a >> go b
+    go (KindRepTYPE _) = pure ()
+    go (KindRepTypeLit _ _) = pure ()
 
 -- | @since 0.8.5.0
 instance Binary KindRep where
@@ -1557,6 +1584,11 @@ getSomeTypeRep = do
         0 -> return $ SomeTypeRep (typeRep :: TypeRep Type)
         1 -> do con <- get :: Get TyCon
                 ks <- get :: Get [SomeTypeRep]
+                when (length ks /= tyConKindArgs con) $
+                    failure "Kind argument count mismatch"
+                        [ "Expected: " ++ show (tyConKindArgs con)
+                        , "Found:    " ++ show (length ks)
+                        ]
                 return $ SomeTypeRep $ mkTrCon con ks
         2 -> do SomeTypeRep f <- getSomeTypeRep
                 SomeTypeRep x <- getSomeTypeRep
